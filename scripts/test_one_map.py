@@ -238,6 +238,19 @@ class OneMapExample(unittest.TestCase):
         # ordinary lower-case words that are no map tag are not findings at all
         self.assertEqual(om.match_mentions("see page 12, step 30, unit 200", exact, by_norm, {}, [], nodes), ([], []))
 
+    def test_six_digit_loop_numbers_link(self):
+        # Six-digit loop numbers (FIT-040141 on the public EPA Pahala WWTP drawings) were invisible to the
+        # document matcher, which stopped at five digits while loop_key already took six.
+        exact = {"FIT-040141": {("S1/A/1/FIT-040141", "tag")}, "FIT-04014": {("S1/A/1/FIT-04014", "tag")}}
+        by_norm = {"FIT040141": {"S1/A/1/FIT-040141"}, "FIT04014": {"S1/A/1/FIT-04014"}}
+        nodes = {i: {"tag": i.rsplit("/", 1)[1]} for ids in by_norm.values() for i in ids}
+        text = "Check FIT-040141 and FIT-04014; fit 040141 low; FIT-0401415 is not a tag."
+        asserted, findings = om.match_mentions(text, exact, by_norm, {}, [], nodes)
+        self.assertEqual([(a["matched_text"], a["node"]) for a in asserted],
+                         [("FIT-040141", "S1/A/1/FIT-040141"), ("FIT-04014", "S1/A/1/FIT-04014")])
+        self.assertEqual([(f["matched_text"], f.get("confirm")) for f in findings], [("fit 040141", True)])
+        self.assertEqual(om.loop_key("FIT-040141"), ("FIT", "040141", ""))
+
     def test_format_insensitive_ambiguity_and_near_misses_go_to_review(self):
         exact = {"P-101": {("S1/A/1/P-101", "tag"), ("S1/B/2/P-101", "tag")}, "P-102A": {("S1/A/1/P-102A", "tag")}}
         by_norm = {"P101": {"S1/A/1/P-101", "S1/B/2/P-101"}, "P102A": {"S1/A/1/P-102A"}}
