@@ -65,13 +65,13 @@ CONFLICT_TYPES = {
 }
 TIER_ORDER = {"red": 0, "amber": 1, "green": 2}
 QUEUE_COLS = ("rank", "tier", "owner", "plant", "unit", "item", "kind", "why", "safety", "spot_check")
-TAG_TEXT = re.compile(r"(?<![A-Za-z0-9/_.-])((?:[A-Z0-9]+/){1,3})?([A-Z]{1,5})([- ]?)(\d{2,5})([A-Z]{0,2})"
+TAG_TEXT = re.compile(r"(?<![A-Za-z0-9/_.-])((?:[A-Z0-9]+/){1,3})?([A-Z]{1,5})([- ]?)(\d{2,6})([A-Z]{0,2})"
                       r"(?![A-Za-z0-9_-])")
 CONTROLLER = re.compile(r"^[A-Z]D?I?C$")           # FIC, TIC, PC, PDIC; not FCV (ends in V)
 MEASUREMENT = re.compile(r"^[A-Z]D?[TE]$|^[A-Z]IT$")  # FT, TE, PT, PDT, RE, FIT
 FINAL = re.compile(r"^[A-Z]C?V$|^XV$|^[A-Z]Y$")      # FV, TCV, PV, LCV, XV; a transducer FY drives one
 # Mentions written in another case or another style (P101, p-101, PSV 204) of exactly one map tag; letters only.
-TAG_TEXT_ANY_CASE = re.compile(r"(?<![A-Za-z0-9/_.-])([A-Za-z]{1,5})([- ]?)(\d{2,5})([A-Za-z]{0,2})(?![A-Za-z0-9_-])")
+TAG_TEXT_ANY_CASE = re.compile(r"(?<![A-Za-z0-9/_.-])([A-Za-z]{1,5})([- ]?)(\d{2,6})([A-Za-z]{0,2})(?![A-Za-z0-9_-])")
 CONFIRM = "possible mention, confirm"
 OCR_CONFIRM = "possible mention (OCR), confirm"  # OCR text never links (it turns tags into other tags)
 EQUIPMENT_KINDS = ("equipment", "final_element", "relief_device")
