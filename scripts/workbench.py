@@ -366,9 +366,13 @@ class Project:
             except ImportError:
                 raise InputError("text_layer_sheet.py is not available in this checkout") from None
             try:
+                conv = self.site()  # the site's own tag conventions, the same ones one_map classifies with
                 model = tls.sheet_from_pdf(self.path(entry["original"]), page=int(page), sheet=sheet_id,
                                            revision=entry.get("rev", ""), plant=entry.get("plant", ""),
-                                           unit=entry.get("unit", ""), zones=zones, zone_origin=zone_origin)
+                                           unit=entry.get("unit", ""), zones=zones, zone_origin=zone_origin,
+                                           tag_patterns=conv.get("tag_patterns"),
+                                           equipment_prefixes=conv.get("equipment_prefixes"),
+                                           letter_overrides=conv.get("letter_overrides"))
             except tls.InputError as exc:
                 raise InputError(str(exc)) from None
             data = (json.dumps(model, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
@@ -405,6 +409,7 @@ class Project:
         with self.lock:
             g = self.graph()
             rows = read_rows(self.root / "out" / "queues" / "review_queue.csv") if g else []
+            rows = self.fewer_rows(rows, self.mention_rows())
             for src in self.queue_sources:
                 rows.extend(src(self) or [])
             nodes = {n["id"]: n for n in (g or {}).get("nodes", [])}
@@ -428,6 +433,11 @@ class Project:
                                                   "locator": c[s]["source"].get("locator"),
                                                   "path": c[s]["source"].get("path")} for s in ("source_a", "source_b")]}
                     n = nodes.get(c["subject"])
+                    if r.get("mention") and not (n or {}).get("appearances"):
+                        row["detail"] = {"tag": (n or {}).get("tag") or c["subject"].rsplit("/", 1)[-1],
+                                         "name": (n or {}).get("name"), "appearances": [r["mention"]],
+                                         "attributes": []}
+                        n = None
                 if n:
                     row["detail"] = {"tag": n.get("tag"), "name": n.get("name"), "kind": n.get("kind"),
                                      "class": n.get("class"), "listed_in": n.get("listed_in"),
@@ -440,6 +450,83 @@ class Project:
                     row["detail"] = r["detail"]
                 out.append(row)
             return out
+
+    def mention_rows(self):
+        """Text a sheet reader found but would not call an item (a tag inside a note, a paired tag such as
+        LE/LT-101): one_map's sheet parser does not read these, so they are listed here for a person to settle."""
+        out = []
+        for reg in read_rows(self.root / "drawing_register.csv"):
+            p = self.root / reg["path"]
+            try:
+                model = json.loads(p.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            for pm in model.get("possible_mentions") or []:
+                text = pm.get("text") or pm.get("tag") or ""
+                out.append({"rank": "", "tier": "amber", "owner": reg.get("owner") or "Doc control",
+                            "plant": reg.get("plant", ""), "unit": reg.get("unit", ""),
+                            "item": f"{reg['sheet']}/MENTION/{text}", "kind": "possible mention on the drawing",
+                            "why": f"Sheet {reg['sheet']} rev {reg['rev']}"
+                                   + (f", zone {pm['zone']}" if pm.get("zone") else "")
+                                   + f" prints {text!r}: {pm.get('why') or 'not clearly an item'}. Is it an item "
+                                     "on this sheet, or a reference to one drawn elsewhere?",
+                            "safety": "", "spot_check": "",
+                            "detail": {"tag": text, "appearances": [{"sheet": reg["sheet"], "revision": reg["rev"],
+                                                                     "zone": pm.get("zone"),
+                                                                     "box": pm.get("box_0_1000")}]}})
+        return out
+
+    def fewer_rows(self, rows, mentions):
+        """Ask each question once. Three joins, none of which decides anything:
+        1. a tag that a list holds, that no sheet shows as an item, and that a sheet prints as a possible mention
+           is one question, not two: the mention row is dropped and the conflict row says where it is printed;
+        2. two conflicts whose tags differ only by dash or space (EP602 on the drawing, EP-602 on the list) point
+           at each other;
+        3. tag-like text in a document that is not on the map is one row per document, not one per string."""
+        listed = {}
+        for r in rows:
+            m = re.match(r"(\S+) is listed for ", r.get("why") or "")
+            if r["tier"] == "red" and m:
+                listed[m.group(1)] = r
+        kept = []
+        for pm in mentions:
+            hit = listed.get(pm["detail"]["tag"])
+            if hit:
+                a = pm["detail"]["appearances"][0]
+                hit["note"] = (f"Sheet {a['sheet']} prints {pm['detail']['tag']} in zone {a.get('zone') or '?'}, "
+                               "but the reader was not sure it is an item there (it sits in running text). "
+                               "Look at the drawing below: if it is drawn there, this is not a real conflict.")
+                hit["mention"] = a
+            else:
+                kept.append(pm)
+        by_norm = {}
+        for r in rows:
+            m = re.match(r"(\S+) is (listed for|drawn on) ", r.get("why") or "")
+            if r["tier"] == "red" and m:
+                by_norm.setdefault(om.norm(m.group(1)), []).append((m.group(1), r))
+        for group in by_norm.values():
+            if len({t for t, _ in group}) > 1:
+                for t, r in group:
+                    other = sorted({x for x, _ in group} - {t})
+                    r["note"] = (f"Another record prints this as {', '.join(other)}. They are probably the same "
+                                 "item written two ways; settle both together.")
+        out, docs = [], {}
+        for r in rows:
+            m = re.match(r"tag-like text not on the map: '(.*?)' at (.*?); not asserted", r.get("why") or "")
+            if r.get("kind") == "mention" and m:
+                d = docs.setdefault(r["item"], {"row": r, "seen": {}})
+                seen = d["seen"].setdefault(m.group(1), [0, m.group(2)])
+                seen[0] += 1
+            else:
+                out.append(r)
+        for item, d in docs.items():
+            n = len(d["seen"])
+            out.append(dict(d["row"], kind="document text, not on the map",
+                            why=f"{n} tag-like strings in this document are not on the map. None is asserted. "
+                                "Are any of them items of this unit that the lists and drawings miss?",
+                            fields=[{"field": text, "value": f"{c} time{'s' if c > 1 else ''}", "note": f"first at {where}"}
+                                    for text, (c, where) in sorted(d["seen"].items())]))
+        return out + kept
 
     def minutes(self):
         rows = read_rows(self.root / "timing.csv")
