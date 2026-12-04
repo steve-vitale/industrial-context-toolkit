@@ -111,8 +111,8 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=
 </section>
 <section id="tab-export">
  <div class="hero"><h2>Export</h2><p>The equipment list, instrument list, review list and rulings as CSV and one Excel workbook, and the map as JSON.</p></div>
- <div class="narrow"><div class="center"><button class="act" id="export">Write the files</button></div><div id="export-out" style="margin-top:20px"></div>
-  <h3>Sign off</h3><div class="card" id="signoff"></div>
+ <div class="narrow"><h3>1. Sign off</h3><div class="card" id="signoff"></div>
+  <h3>2. Write the files</h3><div class="center"><button class="act" id="export">Write the files</button></div><div id="export-out" style="margin-top:20px"></div>
   <h3>History</h3><p class="mut small">Every addition, decision, withdrawal and sign-off, newest first. It is also a sheet in the export.</p><div class="card lines small" id="history"></div></div>
 </section>
 __TABS__
@@ -164,7 +164,7 @@ async function loadState(){
   S=await api('GET','/api/state');$('#title').textContent=S.site.name;document.title=S.site.name+' · Workbench';
   files();status();signoff();history();
   $('#agent').textContent=S.agent.command;
-  $('#mcp').textContent=S.have.mcp?'The optional MCP package is installed; docs/WORKBENCH.md shows how to serve this map to an MCP client.':'An MCP server is optional and its package is not installed here. The command above works without it.';
+  $('#mcp').textContent='There is no MCP server for this map yet. The command above answers the same questions.';
   const ak=$('#ask-kind');if(!ak.children.length)for(const q of S.question_kinds)ak.append(el('option',{text:q.replace(/_/g,' '),value:q}));clock()}
 function clock(){const m=S.minutes;$('#clock').textContent=m.minutes_per_100===null?'':m.minutes_per_100+' min per 100';$('#clock').title='Review minutes per 100 items decided ('+m.items_decided+' so far)'}
 function status(){const b=S.last_build,m=$('#build-msg');m.textContent='';$('#to-review').hidden=!(b&&b.ok);

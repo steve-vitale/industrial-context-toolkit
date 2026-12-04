@@ -129,8 +129,31 @@ nothing for them.
 
 ## Bulk decisions, removing documents, undo, activity log and sign-off
 
-Bulk decisions, removing documents, withdrawing or undoing a decision, the activity log and sign-off are
-described below.
+**Deciding many rows at once.** Tick rows in the review list (or "Select all shown", or press X on the open
+row) and a bar offers one decision for all of them: correct as shown, needs correcting or defer for checks;
+not a real conflict or defer for conflicts. Checks and conflicts cannot be mixed in one selection, and rows
+that need their own answer are decided one at a time. The server takes the whole selection or none of it and
+rebuilds the map once. A plain "correct as shown" needs no reason; every other decision does.
+
+**Undo and withdraw.** Each save shows Undo for a few seconds. A decision already on file can be withdrawn
+from its row. Either way the row is removed from `rulings.csv` or `review_log.csv`, the withdrawal is
+written to the activity file with who and why, and the map is rebuilt in full so the item returns to the list.
+
+**Correcting or removing a document.** Tick documents on the Add screen to change their revision, plant or
+unit, or to remove them. Removing moves the original to `removed/`, takes the document out of the site file
+and rebuilds; nothing is deleted. The button asks a second time in place.
+
+**Activity.** `activity.csv` is append-only: time, person, action, target, detail. Additions, decisions,
+withdrawals, removals, corrections and sign-offs each add a row. The Export screen lists the newest rows and
+the export carries all of them as a sheet.
+
+**Sign-off.** A sign-off records the person, the time, a statement, the checked and open counts, and the
+sha256 of `rulings.csv`, `review_log.csv`, `out/graph.json` and `site.json` in `signoff.json`. Open conflicts
+do not block it; the count is recorded. If any of those files changes later, the sign-off is shown as
+changed since, with the files named. It is a record of who reviewed what, not an electronic signature under
+any regulation.
+
+**Keys on the Review screen.** Arrows move, 1 to 9 choose, Ctrl+Enter saves, X ticks the row.
 
 ## What is stored where
 

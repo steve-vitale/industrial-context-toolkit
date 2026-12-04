@@ -3,8 +3,8 @@
 
     python scripts/workbench.py PROJECT_DIR [--port 8765] [--new "Site name"] [--extension module.py] [--no-browser]
 
-It is a small web page served from this machine only (127.0.0.1). Nothing is sent anywhere unless you choose the
-hosted drawing reader for a sheet, and the page says so before it does. It adds no new method: every screen calls
+It is a small web page served from this machine only (127.0.0.1). Nothing is sent anywhere: sheets are read
+from the PDF's own text layer, and no hosted reader is reachable from the page. It adds no new method: every screen calls
 tools that already exist here.
 
   Add documents  files are copied into the project folder (the original bytes are kept under inbox/, named by
