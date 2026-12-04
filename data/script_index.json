@@ -722,6 +722,28 @@
     "scripts/industrial_yeast_case.py": {
       "kind": "research",
       "guide": "examples/batch-analysis/industrial-yeast/README.md"
+    },
+    "scripts/workbench.py": {
+      "kind": "tool",
+      "guide": "docs/WORKBENCH.md",
+      "purpose": "A local page (127.0.0.1 only, standard library server) over one project folder: add documents, build the map with one_map.build, review one red/amber/green list (rulings to rulings.csv, other checks to review_log.csv, time open to timing.csv), ask, and export CSV, one Excel workbook, the map JSON and JSON-LD. Single user, no logins; adds no method of its own."
+    },
+    "scripts/workbench_page.py": {
+      "kind": "support",
+      "guide": "docs/WORKBENCH.md"
+    },
+    "scripts/text_layer_sheet.py": {
+      "kind": "tool",
+      "guide": "docs/WORKBENCH.md"
+    },
+    "scripts/xlsx_write.py": {
+      "kind": "tool",
+      "guide": "docs/WORKBENCH.md"
+    },
+    "scripts/flow_balance.py": {
+      "kind": "tool",
+      "guide": "docs/WORKBENCH.md",
+      "purpose": "Check whether the flow numbers already written on a set of documents add up at each node of a stream table: a consistency check for a person to follow up, not an engineering calculation (no flow computed, no unit converted)."
     }
   }
 }

@@ -1987,6 +1987,46 @@
       "time": "Development software timing in examples/map-component-cycle/development/run.json; no human time measured",
       "you_get": "Scoped source claims, explicit conflicts/unknowns, three draft views, retained editorial proposals, field revision comparisons and private full-source bundle/reopen. Selection is not source-file access filtering. Offline component review with source/type details, missing prerequisites and downloadable basis-bound text proposals.",
       "why": "Related component drafts can reuse the same facts and source lineage rather than ask for repeated entry. Actual managed receiving, scale, human benefit and plant acceptance remain unproven."
+    },
+    {
+      "id": "workbench",
+      "category": "export",
+      "title": "A local page over one project folder: add documents, review, ask and export the one map",
+      "tools": [
+        "scripts/workbench.py",
+        "scripts/text_layer_sheet.py",
+        "scripts/xlsx_write.py"
+      ],
+      "guide": "docs/WORKBENCH.md",
+      "example_outputs": [],
+      "tests": [
+        "scripts/test_workbench.py",
+        "scripts/test_text_layer_sheet.py",
+        "scripts/test_xlsx_write.py"
+      ],
+      "job": "Build and review one map of a site's records in a browser on your own machine, without a command line",
+      "you_need": "A project folder (created with --new), then whatever exists: P&ID sheet reads or P&ID PDFs with a text layer, a maintenance equipment export, an instrument index, datasheet tables, loop lists, other registers and documents. Python 3.10+, standard library only; PyMuPDF is optional and needed to read tags from a PDF page and to show drawing crops.",
+      "time": "Not measured. The page records how long each review item was open; no reviewer has been timed.",
+      "you_get": "A page served on 127.0.0.1 only, one step per screen: Add (originals kept by sha256, site file and sheet index updated, tags read from a PDF text layer with no connections), Review (one red/amber/green list from one_map.build with each question asked once; a ruling on a conflict is appended to rulings.csv in the existing ruling template, a check of any other row to review_log.csv, time open to timing.csv), Ask (one_map.py ask and the offline map explorer) and Export (CSV, one plain Excel workbook, the map as JSON and JSON-LD). An extension file can add document kinds, review rows, export sheets, routes and one tab. No platform export from this map, no MCP endpoint, no hosted drawing reader in the page, single user with no logins. Eight API tests over a real socket on the fictional pasteurizer example; driven in a browser by the author on two projects with no committed browser test; used by no one else. No committed example output yet.",
+      "why": "The one-map path is a set of commands and CSV files. A person who settles record conflicts usually works in a browser and a spreadsheet; one page over one folder lets that person add records, rule on disagreements with a reason and take the lists away, while every decision stays in files one_map already reads."
+    },
+    {
+      "id": "flow-balance",
+      "category": "check",
+      "title": "Check whether the flow numbers copied from documents add up at each node",
+      "tools": [
+        "scripts/flow_balance.py"
+      ],
+      "guide": "docs/WORKBENCH.md",
+      "example_outputs": [],
+      "tests": [
+        "scripts/test_flow_balance.py"
+      ],
+      "job": "Find where a stream table's numbers do not add up, before anyone relies on them",
+      "you_need": "A stream table CSV a person has already copied from the documents: stream,from,to,flow,units and optionally source,locator. Python 3.10+, standard library only.",
+      "time": "Seconds on the small authored test tables; not measured on a plant's documents.",
+      "you_get": "flow_balance_review.csv with each node, and the whole system, where the total in differs from the total out by more than a tolerance (2 % by default), and every row that cannot be checked with its reason (a flow that is not a number, mixed or blank units, a repeated stream id); flow_balance_summary.json with every node. A consistency check, not an engineering calculation: no flow is computed, no unit converted, no density assumed, nothing repaired. Ten tests on authored tables; not run on a plant's documents. No committed example output yet.",
+      "why": "A flow diagram's stream table, a datasheet and a line list are often at different revisions. Adding up the numbers already written shows where two of them disagree or a stream is missing, as places for a person to look."
     }
   ]
 }

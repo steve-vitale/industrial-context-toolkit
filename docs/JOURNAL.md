@@ -10383,3 +10383,59 @@ outside it. Repeating the same pipeline tests against tracked source/output byte
 and this exact receipt passes all 45 checks, including review propagation and
 byte-identical second rebuild. The two existing manual runtime stages remain
 stale; this does not establish a live gateway or replay acceptance run.
+
+## 247. Put the one-map path behind one local page, and ask each review question once
+
+The one-map path was a set of commands and CSV files. The people who settle
+record conflicts mostly work in a browser and a spreadsheet. `scripts/workbench.py`
+puts the existing steps behind one page served on 127.0.0.1 from one project
+folder: add documents, build with `one_map.build`, review one red/amber/green
+list, ask, export. It adds no method. A ruling on a conflict is appended to
+`rulings.csv` in the ruling template the build already reads; a check of any
+other row goes to `review_log.csv`; the time each item was open goes to
+`timing.csv`. [WORKBENCH.md](WORKBENCH.md) is the guide.
+
+Three small tools came with it. `text_layer_sheet.py` reads the tags on a PDF
+page from its text layer into a sheet read, with no connections.
+`xlsx_write.py` writes a plain workbook with the standard library.
+`flow_balance.py` adds up the flow numbers of a stream table at each node; it is
+a consistency check, not an engineering calculation, and the page does not call it.
+
+All of the following was measured on 2026-12-04 by the author, who also built
+the tools. These are development observations. Nothing was held out.
+
+- Tests: 8 in `test_workbench.py` over a real socket on the fictional
+  pasteurizer example, 16 in `test_text_layer_sheet.py` (10 need PyMuPDF and are
+  skipped without it), 8 in `test_xlsx_write.py`, 10 in `test_flow_balance.py`.
+- Text-layer reader on the Haile water-treatment permit set, development pages
+  48-52 only: per page 151-211 words, 3-4 equipment and 6-10 instrument tags and
+  8-14 possible mentions. Compared by the author with the raw page text, no
+  missed or false tag was seen. Held-out pages 53-60 were not opened.
+- One further public record set, not registered in this repository's corpus:
+  one P&ID sheet read from its text layer gave 6 equipment tags, 49 tags in the
+  instrument section and 21 possible mentions. With that plant's own printed tag
+  list (59 rows) and two documents, the first build's review list had 233 rows.
+
+233 rows for one sheet and one list was too many, and many of them were the same
+question asked twice: a tag on the list that the reader had kept as a possible
+mention appeared once as a conflict and once as a mention; `EP602` and `EP-602`
+were two conflicts; every tag-like string in a document was its own row.
+`Project.fewer_rows` joins those without deciding any of them. With that, and
+with the list's instruments filed in the instrument index instead of the
+equipment export, the same inputs gave 90 rows. That is a count on one project.
+It does not show the 90 are the right rows or how long they take.
+
+A weakness seen by eye on that sheet is not fixed. The reader's "inside running
+text" rule marks a valve label that sits under a size-and-type line (a check
+valve tag under "4 inch swing check") as a possible mention, although the valve
+is drawn there. A person settles those rows.
+
+Not done. Only the text-layer route is wired into the page; the hosted-model
+drawing reader stays a command-line route. There is no platform export from a
+one-map graph: `generate.py` takes a process model, so the page says "not
+available" and writes nothing. `serve_snapshot.py` still reads `twin-graph-1`
+only, so the page offers the `one_map.py ask` command and the explorer, not an
+MCP endpoint. The page is single user with no logins. The author drove it in a
+browser on two projects; no automated browser test is committed. No person other
+than the author has used it. Review minutes are recorded, but no reviewer has
+been timed.
