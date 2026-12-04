@@ -118,6 +118,52 @@ class ExistingSite(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(a)
 
+    def test_many_at_once_undo_and_sign_off(self):
+        self.c.call("POST", "/api/build", {})
+        _, q, _ = self.c.call("GET", "/api/queue")
+        green = [{"item": r["item"], "why_sha": r["why_sha"]} for r in q["rows"] if r["tier"] == "green"][:5]
+        # "correct as shown" needs a name but no typed reason; one refused row means nothing is written
+        code, r, _ = self.c.call("POST", "/api/rule-many", {"items": green + [{"item": "nope"}], "by": "Planner",
+                                                            "decision": "confirm"})
+        self.assertEqual(code, 400)
+        self.assertFalse((self.root / "review_log.csv").exists())
+        code, r, _ = self.c.call("POST", "/api/rule-many", {"items": green, "by": "Planner", "decision": "confirm",
+                                                            "seconds": 50})
+        self.assertEqual((code, r["decided"]), (200, 5), r)
+        code, bad, _ = self.c.call("POST", "/api/rule-many", {"items": green[:1], "by": "Planner", "decision": "defer"})
+        self.assertEqual(code, 400, "a deferral needs a reason")
+        _, q, _ = self.c.call("GET", "/api/queue")
+        self.assertEqual(sum(1 for x in q["rows"] if x.get("reviewed")), 5)
+        # one ruling, then take everything back: the conflict is open again and the log says who withdrew what
+        red = next(x for x in q["rows"] if x["tier"] == "red")
+        code, one, _ = self.c.call("POST", "/api/rule", {"item": red["item"], "why_sha": red["why_sha"], "by": "Planner",
+                                                         "ruling": "defer", "reason": "Needs the valve vendor."})
+        self.assertEqual(code, 200, one)
+        _, d, _ = self.c.call("GET", "/api/decisions?item=" + urllib.parse.quote(red["item"]) + "&why_sha=x")
+        self.assertEqual(d["rulings"], one["undo"]["rulings"])
+        code, w, _ = self.c.call("POST", "/api/withdraw", dict(one["undo"], by="Planner", reason="Wrong item."))
+        self.assertEqual((code, w["withdrawn"]), (200, 1), w)
+        self.assertFalse((self.root / "rulings.csv").exists())
+        code, w, _ = self.c.call("POST", "/api/withdraw", dict(r["undo"], by="Planner"))
+        self.assertEqual(w["withdrawn"], 5)
+        _, q, _ = self.c.call("GET", "/api/queue")
+        self.assertEqual(sum(1 for x in q["rows"] if x.get("reviewed")), 0)
+        self.assertEqual(next(x for x in q["rows"] if x["tier"] == "red")["conflict"]["status"], "open")
+        code, so, _ = self.c.call("POST", "/api/signoff", {"by": "Planner"})
+        self.assertEqual(code, 200, so)
+        self.assertEqual(so["open_conflicts"], 1)
+        _, st, _ = self.c.call("GET", "/api/state")
+        self.assertEqual(st["signoffs"][0]["changed_since"], [])
+        self.c.call("POST", "/api/rule-many", {"items": green[:1], "by": "Planner", "decision": "confirm"})
+        _, st, _ = self.c.call("GET", "/api/state")
+        self.assertEqual(st["signoffs"][0]["changed_since"], ["review_log.csv"], "a later change shows on the sign-off")
+        actions = [a["action"] for a in st["activity"]]
+        for word in ("decided", "ruled", "withdrew", "signed off"):
+            self.assertIn(word, actions)
+        _, e, _ = self.c.call("POST", "/api/export", {})
+        self.assertIn("exports/activity.csv", e["written"])
+        self.assertIn("exports/sign-off.csv", e["written"])
+
     def test_a_bad_ruling_is_rolled_back(self):
         self.c.call("POST", "/api/build", {})
         _, q, _ = self.c.call("GET", "/api/queue")
@@ -187,6 +233,30 @@ class NewProject(unittest.TestCase):
         self.assertTrue(st["built"])
         site = json.loads((self.project.root / "site.json").read_text(encoding="utf-8"))
         self.assertEqual(site["schema"], om.SITE_SCHEMA)
+
+    def test_correct_and_remove_documents(self):
+        self.put(PAST / "sheets" / "PAST1-01.json", "sheet_read", id="PAST1-01", rev="B", plant="P1", unit="PAST1")
+        self.put(PAST / "lists" / "maintenance_equipment.csv", "maintenance_export", rev="2026-10-01")
+        self.put(PAST / "lists" / "pump_datasheets.csv", "datasheet", id="PUMP-DATASHEETS", rev="1")
+        _, st, _ = self.c.call("GET", "/api/state")
+        sheet = next(f for f in st["files"] if f["kind"] == "sheet_read")
+        code, r, _ = self.c.call("POST", "/api/files/edit", {"originals": [sheet["original"]], "changes": {"rev": "C"}})
+        self.assertEqual(code, 400, "a name is needed")
+        code, r, _ = self.c.call("POST", "/api/files/edit", {"originals": [sheet["original"]], "changes": {"rev": "C"},
+                                                             "by": "Doc control"})
+        self.assertEqual(code, 200, r)
+        _, st, _ = self.c.call("GET", "/api/state")
+        self.assertEqual([s["rev"] for s in st["sheets"]], ["C"])
+        self.assertEqual(len(st["files"]), 3)
+        ds = next(f for f in st["files"] if f["kind"] == "datasheet")
+        code, r, _ = self.c.call("POST", "/api/files/remove", {"originals": [ds["original"]], "by": "Doc control"})
+        self.assertEqual((code, r["removed"]), (200, 1), r)
+        site = json.loads((self.project.root / "site.json").read_text(encoding="utf-8"))
+        self.assertNotIn("datasheets", site)
+        self.assertTrue(any((self.project.root / "removed").iterdir()), "the original is kept, not destroyed")
+        self.assertTrue(r["build"]["ok"])
+        _, st, _ = self.c.call("GET", "/api/state")
+        self.assertEqual({a["action"] for a in st["activity"]} >= {"added document", "changed document", "removed document"}, True)
 
     def test_extension(self):
         ext = self.tmp / "ext.py"

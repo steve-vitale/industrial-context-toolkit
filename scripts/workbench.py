@@ -53,6 +53,7 @@ RULING_COLS = ("ruling_id", "concerns", "attribute", "ruling", "chosen_source", 
                "authority", "evidence")
 LOG_COLS = ("item", "kind", "tier", "decision", "note", "by", "on", "evidence", "why_sha")
 TIMING_COLS = ("item", "tier", "kind", "opened_at", "seconds", "by", "action")
+ACTIVITY_COLS = ("at", "by", "action", "target", "detail")
 LOG_DECISIONS = ("confirm", "correct", "defer")
 MAX_UPLOAD = 200 * 1024 * 1024
 NAME_OK = re.compile(r"[^A-Za-z0-9._-]+")
@@ -251,7 +252,7 @@ class Project:
         return [f"{sid}/{plant}/{unit}" if unit else f"{sid}/{plant}"]
 
     # ---- add documents
-    def add_file(self, name, data, kind, f):
+    def add_file(self, name, data, kind, f, log=True):
         """f: the fields the person typed (id, rev, plant, unit, register, owner, title)."""
         with self.lock:
             spec = self.doc_kinds.get(kind)
@@ -271,8 +272,9 @@ class Project:
             self.path(original).parent.mkdir(parents=True, exist_ok=True)
             self.path(original).write_bytes(data)
             entry = {"kind": kind, "name": name, "original": original, "sha256": digest, "bytes": len(data),
-                     "added": now(), **{k: v for k, v in f.items() if v}}
+                     "added": now(), **{k: v for k, v in f.items() if v and k not in ("kind", "name", "by")}}
             if spec.get("handler"):
+                entry["handler_kind"] = True
                 entry.update(spec["handler"](self, name, data, f, entry) or {})
             else:
                 entry.update(self._place(name, data, kind, f))
@@ -281,6 +283,8 @@ class Project:
                                                               and x.get("placed") == entry.get("placed"))]
             meta["files"].append(entry)
             write_json(self.root / "workbench.json", meta)
+            if log:
+                self.log(f.get("by", ""), "added document", entry.get("id") or name, {"kind": kind, "sha256": digest})
             return entry
 
     def _place(self, name, data, kind, f):
@@ -394,11 +398,20 @@ class Project:
             except om.InputError as exc:
                 self.last_build = {"ok": False, "error": str(exc), "at": now()}
                 raise InputError(str(exc)) from None
-            tiers = {t: sum(1 for r in rows if r["tier"] == t) for t in ("red", "amber", "green")}
             self.last_build = {"ok": True, "at": now(), "nodes": g["counts"]["nodes"], "edges": g["counts"]["edges"],
-                               "conflicts": g["counts"]["conflicts"], "tiers": tiers, "reopened": reopened,
+                               "conflicts": g["counts"]["conflicts"], "tiers": {}, "reopened": reopened,
                                "rebuilt": run["rebuilt"], "reused": run["reused"]}
+            self.count_open()
             return self.last_build
+
+    def count_open(self):
+        """The counts every screen shows: rows of the review list still to decide, by colour. One number, one
+        meaning, so the Add screen and the Review screen cannot disagree."""
+        if self.last_build and self.last_build.get("ok"):
+            rows = self.queue()
+            self.last_build["tiers"] = {t: sum(1 for r in rows if r["tier"] == t and not r.get("reviewed"))
+                                        for t in ("red", "amber", "green")}
+            self.last_build["checked"] = sum(1 for r in rows if r.get("reviewed"))
 
     def graph(self):
         p = self.root / "out" / "graph.json"
@@ -540,15 +553,18 @@ class Project:
                 for m in [re.match(r"R-(\d+)$", r.get("ruling_id") or "")] if m]
         return f"R-{(max(nums) + 1 if nums else 1):04d}"
 
-    def rule(self, body):
+    def rule(self, body, rebuild=True, record=True):
         """One decision by a named person. A conflict gets a ruling row (the template one_map reads); any other
-        row gets a review log row. A reason is always required; a field verification needs evidence."""
+        row gets a review log row. A ruling, a correction and a deferral need a reason; "correct as shown" does
+        not (the name and date are the record). A field verification needs evidence."""
         with self.lock:
             item, by, reason = body.get("item", ""), (body.get("by") or "").strip(), (body.get("reason") or "").strip()
             if not by:
                 raise InputError("who is deciding? Enter your name or role first")
-            if not reason:
+            plain_check = body.get("decision") == "confirm" and not body.get("ruling")
+            if not reason and not plain_check:
                 raise InputError("give a reason: the next person needs to know why")
+            reason = reason or "Checked: correct as shown."
             evidence = (body.get("evidence") or "").strip()
             want = body.get("why_sha")  # the same item can be on the list more than once, for different reasons
             row = next((r for r in self.queue() if r["item"] == item and (not want or r["why_sha"] == want)), None)
@@ -558,6 +574,8 @@ class Project:
                 if row["kind"].startswith(prefix):
                     result = fn(self, row, body)
                     self._time(row, body, body.get("decision") or body.get("ruling") or "decide")
+                    if record:
+                        self.log(by, "decided", item, {"decision": body.get("decision"), "reason": reason})
                     return result
             if row.get("conflict"):
                 ruling = body.get("ruling", "")
@@ -578,16 +596,21 @@ class Project:
                 path = self.root / "rulings.csv"
                 before = path.read_bytes() if path.exists() else None
                 append_row(path, RULING_COLS, new)
-                try:
-                    self.build()
-                except InputError:
-                    if before is None:
-                        path.unlink()
-                    else:
-                        path.write_bytes(before)
-                    raise
+                if rebuild:
+                    try:
+                        self.build()
+                    except InputError:
+                        if before is None:
+                            path.unlink()
+                        else:
+                            path.write_bytes(before)
+                        raise
                 self._time(row, body, ruling)
-                return {"ruling_id": new["ruling_id"], "build": self.last_build}
+                if record:
+                    self.log(by, "ruled", item, {"ruling_id": new["ruling_id"], "ruling": ruling, "reason": reason,
+                                                 "evidence": evidence})
+                return {"ruling_id": new["ruling_id"], "build": self.last_build,
+                        "undo": {"rulings": [new["ruling_id"]], "checks": []}}
             decision = body.get("decision", "")
             if decision not in LOG_DECISIONS:
                 raise InputError(f"decision must be one of {', '.join(LOG_DECISIONS)}")
@@ -595,7 +618,9 @@ class Project:
                        {"item": item, "kind": row["kind"], "tier": row["tier"], "decision": decision, "note": reason,
                         "by": by, "on": today(), "evidence": evidence, "why_sha": row["why_sha"]})
             self._time(row, body, decision)
-            return {"logged": decision}
+            if record:
+                self.log(by, "checked", item, {"decision": decision, "reason": reason})
+            return {"logged": decision, "undo": {"rulings": [], "checks": [[item, row["why_sha"]]]}}
 
     def _time(self, row, body, action):
         try:
@@ -612,6 +637,211 @@ class Project:
             self.path(rel).parent.mkdir(parents=True, exist_ok=True)
             self.path(rel).write_bytes(data)
             return {"path": rel, "sha256": sha(data)}
+
+    # ---- activity: who did what, in order. Append-only; nothing in the page edits or deletes it
+    def log(self, by, action, target="", detail=""):
+        append_row(self.root / "activity.csv", ACTIVITY_COLS,
+                   {"at": now(), "by": by or "", "action": action, "target": target,
+                    "detail": detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False)})
+
+    def activity(self, limit=200):
+        return read_rows(self.root / "activity.csv")[-limit:][::-1]
+
+    # ---- several decisions at once, and taking one back
+    def rule_many(self, body):
+        """The same decision for several rows. Each row still gets its own ruling or log row; the map is rebuilt
+        once. If any row is refused, nothing is written."""
+        with self.lock:
+            items = body.get("items") or []
+            if not items:
+                raise InputError("select at least one item")
+            keep = {n: (self.root / n).read_bytes() if (self.root / n).exists() else None
+                    for n in ("rulings.csv", "review_log.csv", "timing.csv")}
+            share = round(float(body.get("seconds") or 0) / len(items), 1)
+            done = {"rulings": [], "checks": []}
+            try:
+                for it in items:
+                    one = dict(body, item=it["item"], why_sha=it.get("why_sha"), seconds=share)
+                    r = self.rule(one, rebuild=False, record=False)
+                    if r.get("ruling_id"):
+                        done["rulings"].append(r["ruling_id"])
+                    else:
+                        done["checks"].append([it["item"], it.get("why_sha") or ""])
+                if done["rulings"]:
+                    self.build()
+            except InputError:
+                for n, data in keep.items():
+                    if data is None:
+                        (self.root / n).unlink(missing_ok=True)
+                    else:
+                        (self.root / n).write_bytes(data)
+                raise
+            self.log(body.get("by"), "decided", f"{len(items)} items",
+                     dict(done, decision=body.get("ruling") or body.get("decision"), reason=body.get("reason", "")))
+            return {"decided": len(items), "undo": done, "build": self.last_build}
+
+    def withdraw(self, body):
+        """Take decisions back: the rows leave rulings.csv / review_log.csv, the items return to the list, and
+        the activity log keeps what was withdrawn, by whom and why. A full rebuild drops the old status."""
+        with self.lock:
+            by = (body.get("by") or "").strip()
+            if not by:
+                raise InputError("who is withdrawing this? Enter your name or role first")
+            rulings = set(body.get("rulings") or [])
+            checks = {(c[0], c[1]) for c in body.get("checks") or []}
+            removed = []
+            path = self.root / "rulings.csv"
+            if rulings and path.exists():
+                rows = read_rows(path)
+                gone = [r for r in rows if r["ruling_id"] in rulings]
+                removed += gone
+                path.write_text(om.csv_text(RULING_COLS, [r for r in rows if r["ruling_id"] not in rulings]),
+                                encoding="utf-8", newline="\n")
+                if len(rows) == len(gone):
+                    path.unlink()
+            path = self.root / "review_log.csv"
+            if checks and path.exists():
+                rows = read_rows(path)
+                gone = [r for r in rows if (r["item"], r["why_sha"]) in checks]
+                removed += gone
+                path.write_text(om.csv_text(LOG_COLS, [r for r in rows if (r["item"], r["why_sha"]) not in checks]),
+                                encoding="utf-8", newline="\n")
+            if not removed:
+                raise InputError("nothing to withdraw: those decisions are not on file any more")
+            self.log(by, "withdrew", f"{len(removed)} decision(s)", {"reason": body.get("reason", ""), "rows": removed})
+            if rulings:
+                self.build(full=True)
+            return {"withdrawn": len(removed), "build": self.last_build}
+
+    def decisions_for(self, item, why_sha):
+        """What can be withdrawn for one row of the list."""
+        rulings = [r["ruling_id"] for r in read_rows(self.root / "rulings.csv") if r["concerns"] == item]
+        checks = [[r["item"], r["why_sha"]] for r in read_rows(self.root / "review_log.csv")
+                  if r["item"] == item and r["why_sha"] == why_sha]
+        return {"rulings": rulings[-1:], "checks": checks}
+
+    # ---- removing or correcting a document
+    def remove_files(self, originals, by, note=""):
+        """Take documents out of the job. The original bytes move to removed/ (nothing is destroyed) and the
+        activity log says who removed what."""
+        with self.lock:
+            if not (by or "").strip():
+                raise InputError("who is removing this? Enter your name or role first")
+            meta = self.meta()
+            gone = [f for f in meta["files"] if f["original"] in set(originals)]
+            if not gone:
+                raise InputError("those documents are not in this project")
+            site = self.site()
+            for f in gone:
+                self._unplace(site, f)
+                src = self.path(f["original"])
+                if src.exists():
+                    (self.root / "removed").mkdir(exist_ok=True)
+                    os.replace(src, self.root / "removed" / src.name)
+                self.log(by, "removed document", f.get("id") or f["name"], {"kind": f["kind"], "note": note,
+                                                                             "kept_at": f"removed/{src.name}"})
+            meta["files"] = [f for f in meta["files"] if f["original"] not in set(originals)]
+            write_json(self.site_path, site)
+            write_json(self.root / "workbench.json", meta)
+            self._rebuild_quietly()
+            return {"removed": len(gone), "build": self.last_build}
+
+    def _unplace(self, site, f):
+        kind, placed, fid = f["kind"], f.get("placed") or "", f.get("id")
+        if kind in ("sheet_read", "pid_pdf"):
+            reg = self.root / "drawing_register.csv"
+            rows = [r for r in read_rows(reg) if r["sheet"] != fid]
+            reg.write_text(om.csv_text(("sheet", "rev", "plant", "unit", "owner", "path", "status"), rows),
+                           encoding="utf-8", newline="\n")
+        elif kind in ("maintenance_export", "instrument_index"):
+            if (site.get(kind) or {}).get("path") == placed:
+                site.pop(kind, None)
+        elif kind == "datasheet":
+            site["datasheets"] = [d for d in site.get("datasheets") or [] if d["path"] != placed]
+        elif kind == "loop_list":
+            site["loop_lists"] = [d for d in site.get("loop_lists") or [] if d["path"] != placed]
+        elif kind == "record":
+            site["records"] = [d for d in site.get("records") or [] if d["path"] != placed]
+        elif kind == "document":
+            mpath = self.root / "documents.json"
+            if mpath.exists():
+                man = json.loads(mpath.read_text(encoding="utf-8"))
+                man["documents"] = [d for d in man["documents"] if d["path"] != placed]
+                write_json(mpath, man)
+                if not man["documents"]:
+                    site.pop("documents", None)
+        for key in ("datasheets", "loop_lists", "records"):
+            if key in site and not site[key]:
+                site.pop(key)
+        if placed and self.path(placed).is_file():
+            self.path(placed).unlink()
+
+    def edit_files(self, originals, changes, by):
+        """Correct what was typed when documents were added (revision, plant, unit, id, owner), one or many."""
+        with self.lock:
+            if not (by or "").strip():
+                raise InputError("who is changing this? Enter your name or role first")
+            changes = {k: v.strip() for k, v in (changes or {}).items()
+                       if k in ("id", "rev", "plant", "unit", "owner") and (v or "").strip()}
+            if not changes:
+                raise InputError("nothing to change")
+            if "id" in changes and len(originals) > 1:
+                raise InputError("an id belongs to one document; change ids one at a time")
+            files = [f for f in self.meta()["files"] if f["original"] in set(originals)]
+            for f in files:
+                if f.get("handler_kind"):
+                    raise InputError(f"{f['name']}: change this one where it was added")
+                data = self.path(f["original"]).read_bytes()
+                fields = {k: f.get(k, "") for k in ("id", "rev", "plant", "unit", "owner", "register", "title")}
+                before = {k: fields[k] for k in changes}
+                fields.update(changes)
+                site = self.site()
+                self._unplace(site, f)
+                write_json(self.site_path, site)
+                meta = self.meta()
+                meta["files"] = [x for x in meta["files"] if x["original"] != f["original"]]
+                write_json(self.root / "workbench.json", meta)
+                entry = self.add_file(f["name"], data, f["kind"], fields, log=False)
+                if f["kind"] == "pid_pdf" and f.get("page"):
+                    self.read_sheet(entry["id"], f["page"])
+                self.log(by, "changed document", fields.get("id") or f["name"], {"from": before, "to": changes})
+            self._rebuild_quietly()
+            return {"changed": len(files), "build": self.last_build}
+
+    def _rebuild_quietly(self):
+        try:
+            self.build()
+        except InputError:
+            pass  # the page shows why the map could not be built
+
+    # ---- sign-off: a named person says the review is theirs, and the files they saw are fingerprinted
+    def sign_off(self, body):
+        with self.lock:
+            by, statement = (body.get("by") or "").strip(), (body.get("statement") or "").strip()
+            if not by:
+                raise InputError("who is signing? Enter your name or role first")
+            q = self.queue()
+            prints = {n: sha((self.root / n).read_bytes()) if (self.root / n).exists() else None
+                      for n in ("rulings.csv", "review_log.csv", "out/graph.json", "site.json")}
+            entry = {"by": by, "at": now(), "statement": statement or "I reviewed the items marked checked.",
+                     "checked": sum(1 for r in q if r.get("reviewed")), "open": sum(1 for r in q if not r.get("reviewed")),
+                     "open_conflicts": sum(1 for r in q if r["tier"] == "red"), "files_sha256": prints}
+            p = self.root / "signoff.json"
+            doc = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"schema": "workbench-signoff-1", "signoffs": []}
+            doc["signoffs"].append(entry)
+            write_json(p, doc)
+            self.log(by, "signed off", f"{entry['checked']} checked, {entry['open']} open", entry["statement"])
+            return entry
+
+    def signoffs(self):
+        p = self.root / "signoff.json"
+        if not p.exists():
+            return []
+        out = json.loads(p.read_text(encoding="utf-8"))["signoffs"]
+        for e in out:  # has anything changed since this person signed?
+            e["changed_since"] = sorted(n for n, h in e["files_sha256"].items()
+                                        if (sha((self.root / n).read_bytes()) if (self.root / n).exists() else None) != h)
+        return out
 
     # ---- ask
     def tool(self, script, *args):
@@ -678,6 +908,11 @@ class Project:
                   ("Review log", list(LOG_COLS), read_rows(self.root / "review_log.csv"))]
         for fn in self.export_sheets:
             tables.extend(fn(self) or [])
+        signs = [{"by": e["by"], "at": e["at"], "statement": e["statement"], "checked": e["checked"], "open": e["open"],
+                  "open_conflicts": e["open_conflicts"],
+                  "changed_since": ", ".join(e["changed_since"]) or "nothing"} for e in self.signoffs()]
+        tables.append(("Sign-off", ["by", "at", "statement", "checked", "open", "open_conflicts", "changed_since"], signs))
+        tables.append(("Activity", list(ACTIVITY_COLS), read_rows(self.root / "activity.csv")))
         return tables
 
     def export(self):
@@ -714,6 +949,7 @@ class Project:
         have = {"text_layer": (HERE / "text_layer_sheet.py").exists(), "pymupdf": importlib.util.find_spec("fitz") is not None,
                 "xlsx": (HERE / "xlsx_write.py").exists(), "mcp": importlib.util.find_spec("mcp") is not None}
         registers = sorted(p.stem for p in (HERE.parent / "schemas" / "context-map" / "templates").glob("*.csv"))
+        self.count_open()
         return {"project": str(self.root), "site": site["site"], "plants": site.get("plants") or [],
                 "files": meta["files"], "sheets": read_rows(self.root / "drawing_register.csv"),
                 "last_build": self.last_build, "built": (self.root / "out" / "graph.json").exists(),
@@ -721,6 +957,7 @@ class Project:
                               for k, v in self.doc_kinds.items()},
                 "registers": registers, "have": have, "minutes": self.minutes(),
                 "tabs": [{"id": t["id"], "title": t["title"]} for t in self.tabs],
+                "signoffs": self.signoffs(), "activity": self.activity(40),
                 "ruling_choices": list(om.RULING_STATUS), "question_kinds": sorted(om.onto_mod.QUESTION_KINDS),
                 "agent": {"graph": str(self.root / "out" / "graph.json"),
                           "command": f'python scripts/one_map.py ask --map "{self.root / "out" / "graph.json"}" '
@@ -831,6 +1068,10 @@ def make_handler(project):
                 return self.send(200, {"rows": project.queue(), "minutes": project.minutes()})
             if path == "/api/ask":
                 return self.send(200, project.ask(q.get("kind", ""), q.get("item", "")))
+            if path == "/api/decisions":
+                return self.send(200, project.decisions_for(q.get("item", ""), q.get("why_sha", "")))
+            if path == "/api/activity":
+                return self.send(200, project.activity(500))
             if path == "/api/search":
                 return self.send(200, project.search(q.get("q", "")))
             if path == "/api/crop":
@@ -890,6 +1131,16 @@ def make_handler(project):
                                                          body.get("zone_origin") or "bottom-right"))
             if path == "/api/rule":
                 return self.send(200, project.rule(body))
+            if path == "/api/rule-many":
+                return self.send(200, project.rule_many(body))
+            if path == "/api/withdraw":
+                return self.send(200, project.withdraw(body))
+            if path == "/api/files/remove":
+                return self.send(200, project.remove_files(body.get("originals") or [], body.get("by"), body.get("note", "")))
+            if path == "/api/files/edit":
+                return self.send(200, project.edit_files(body.get("originals") or [], body.get("changes"), body.get("by")))
+            if path == "/api/signoff":
+                return self.send(200, project.sign_off(body))
             if path == "/api/timing":
                 row = {"item": body.get("item", ""), "tier": body.get("tier", ""), "kind": body.get("kind", "")}
                 project._time(row, body, "skip")
