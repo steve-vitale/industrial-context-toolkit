@@ -463,7 +463,8 @@ class Project:
             if not reason:
                 raise InputError("give a reason: the next person needs to know why")
             evidence = (body.get("evidence") or "").strip()
-            row = next((r for r in self.queue() if r["item"] == item), None)
+            want = body.get("why_sha")  # the same item can be on the list more than once, for different reasons
+            row = next((r for r in self.queue() if r["item"] == item and (not want or r["why_sha"] == want)), None)
             if not row:
                 raise InputError(f"{item} is not on the review list any more; rebuild and look again")
             for prefix, fn in self.rule_handlers.items():
