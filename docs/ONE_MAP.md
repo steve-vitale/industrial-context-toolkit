@@ -185,11 +185,19 @@ document names the same item both ways, its edge keeps the exact mention's locat
 | Loop list | [loop_audit.py's contract](../examples/loop-audit/README.md) (`controller,measurement,output`), optional `status`; one per unit | the loops |
 | Datasheets | CSV `tag,plant,unit` plus value columns | ratings, sizes, materials (see the authority map) |
 | Sheet index | CSV `sheet,rev,plant,unit,owner,path[,status]` | which P&ID sheets exist, their revisions, units and owners |
-| Sheet reads | `one-map-sheet-1` JSON per sheet: tags with zone/box, lines, signal lines, off-page connectors, `untagged` | what each P&ID sheet shows; written by `sheet-from-prediction` or by hand |
+| Sheet reads | `one-map-sheet-1` JSON per sheet: tags with zone/box, lines, signal lines, off-page connectors, `untagged` | what each P&ID sheet shows; written by `sheet-from-prediction`, by `text_layer_sheet.py` (tags only) or by hand |
 | Records (`records`) | any register of [`registers.json`](../schemas/context-map/registers.json) as CSV in its template's columns, each with `id`, `register`, `path`, `revision`, `scopes` | HACCP plan CCPs, calibration records, relief device register, criticality ranking, PM plan, glossary, ...: read by the expectation rules, the glossary and `ask`; they never create items |
 | Expectation rules (`expectations`) | a copy of [`templates/expectations.json`](../schemas/context-map/templates/expectations.json) | completeness rules, certified and rolled out per unit or owner ([Expectations](CONTEXT_MAP_FORMAT.md#expectations)) |
 | `as_of`, `letter_overrides`, `equipment_prefixes`, `authority_certification` | site file keys | the date rules compare dates against; the site's own tag letters and equipment prefixes for classes; who certified an authority override (a draft one does not act) |
 | Documents | a [context register](CONTEXT_REGISTER.md) `context-sources-1` manifest plus `owner`, `status`, `covers`, `based_on`; the files may be PDF, Word, Excel, PowerPoint, HTML or plain text ([DOCUMENT_TEXT.md](DOCUMENT_TEXT.md)) | the document half |
+
+A local page over one project folder runs this path without a command line (add documents, build, review, ask,
+export): [WORKBENCH.md](WORKBENCH.md). Three small tools sit beside it. `text_layer_sheet.py` turns a PDF page
+that has a text layer into a sheet read with tags only and no connections
+([guide](WORKBENCH.md#a-sheet-read-from-a-pdf-text-layer)). `xlsx_write.py` writes the page's tables as one
+plain Excel workbook ([guide](WORKBENCH.md#a-plain-excel-workbook)). `flow_balance.py` checks whether the flow
+numbers copied from a stream table add up at each node; it is a consistency check, not an engineering
+calculation ([guide](WORKBENCH.md#a-consistency-check-on-a-stream-table)).
 
 ### Converting a reader's prediction (step 1)
 

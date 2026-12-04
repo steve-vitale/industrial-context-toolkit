@@ -6907,6 +6907,72 @@
         "examples/batch-analysis/industrial-yeast/results/development/SCORE.md",
         "examples/batch-analysis/industrial-yeast/results/held-out/SCORE.md"
       ]
+    },
+    {
+      "id": "A421",
+      "function": "intake_and_reuse",
+      "date": "2026-12-04",
+      "change": "scripts/workbench.py with scripts/workbench_page.py: a local page (standard library http.server, 127.0.0.1 only) over one project folder. Add documents (original bytes kept under inbox/ by sha256; site file and sheet index updated), build with one_map.build, Review (one red/amber/green list; a ruling on a conflict is appended to rulings.csv in the existing ruling template and the map is rebuilt, a check of any other row goes to review_log.csv, the time each item was open goes to timing.csv and is shown as review minutes per 100 items decided), Ask (one_map.py ask and the offline map explorer) and Export (CSV, one Excel workbook, map JSON and JSON-LD). --extension file.py lets another module add document kinds, review rows, export sheets, routes and a tab. No new method: every screen calls existing tools.",
+      "hypothesis": "The one-map path can be driven from one page over one folder, with every decision kept in files one_map already reads, so that a copied folder reopens as the same job",
+      "evidence": "scripts/test_workbench.py: 8 tests pass over a real socket on the fictional pasteurizer example (among them: build, rule, rebuild and export; a bad ruling rolled back; local-only and header guards; a copied folder reopens the same; add then build; an extension). The author drove the page in a browser on two projects; no automated browser test is committed. No person other than the author has used it. Review minutes are recorded but no reviewer has been timed.",
+      "runs": "Development only (the test suite, and two projects driven by hand by the author)",
+      "verdict": "kept",
+      "why": "It works as software on a fictional example and two author-run projects. That is not evidence that it helps a reviewer: single user, no logins, no timed review, no other user. Only the text-layer reader is wired in; there is no platform export from a one-map graph (generate.py takes a process model, so the page says not available) and no MCP endpoint (serve_snapshot.py reads twin-graph-1 only).",
+      "source": [
+        "docs/WORKBENCH.md",
+        "scripts/workbench.py",
+        "scripts/test_workbench.py",
+        "docs/JOURNAL.md#247-put-the-one-map-path-behind-one-local-page-and-ask-each-review-question-once"
+      ]
+    },
+    {
+      "id": "A422",
+      "function": "intake_and_reuse",
+      "date": "2026-12-04",
+      "change": "scripts/text_layer_sheet.py: one PDF page with a text layer becomes a one-map-sheet-1 sheet read with tags only and no connections. One-word tags, letters over a number in a bubble, and letters followed by a number are joined; a site's tag_patterns, equipment_prefixes and letter_overrides decide the forms and the section; a tag in the title block, in running text, in a drawing reference or in a paired form is kept under possible_mentions with the reason, not made an item.",
+      "hypothesis": "The words a CAD-exported P&ID keeps in its PDF are enough to list the sheet's tags with their zones, without a drawing reader and without guessing connections",
+      "evidence": "scripts/test_text_layer_sheet.py: 16 tests (10 build a PDF with PyMuPDF and are skipped without it). Haile water-treatment permit set (haile-water-treatment), development pages 48-52 only: per page 151-211 words, 3-4 equipment and 6-10 instrument tags, 8-14 possible mentions; compared by the author with the raw page text, no missed or false tag was seen. Held-out pages 53-60 were not opened. One P&ID sheet of a further public record set not registered in this corpus: 6 equipment tags, 49 instrument-section tags and 21 possible mentions. Seen by eye on that sheet: the 'inside running text' rule marks valve labels that sit under a size-and-type line (a check valve tag under '4 inch swing check') as possible mentions although the valve is drawn there.",
+      "runs": "Development observations on 6 pages of two record sets, one run each; no answer key, nothing held out",
+      "verdict": "kept",
+      "why": "A tags-only read is useful to line a sheet up with the lists, and what it will not call an item goes to a person. The figures are counts and one author's comparison with the page text, not an accuracy score. The valve-label weakness is known and not fixed (N127); the held-out pages are still unopened (N126).",
+      "source": [
+        "scripts/text_layer_sheet.py",
+        "scripts/test_text_layer_sheet.py",
+        "docs/WORKBENCH.md#a-sheet-read-from-a-pdf-text-layer",
+        "docs/JOURNAL.md#247-put-the-one-map-path-behind-one-local-page-and-ask-each-review-question-once"
+      ]
+    },
+    {
+      "id": "A423",
+      "function": "review_loop",
+      "date": "2026-12-04",
+      "change": "Project.fewer_rows in scripts/workbench.py: the review list asks each question once. Three joins, none of which decides anything: a listed tag that no sheet shows as an item but a sheet prints as a possible mention is one row (the conflict row says where it is printed); two conflicts whose tags differ only by a dash or space point at each other; tag-like text in a document that is not on the map is one row per document instead of one per string. In the same project the plant list's instruments were filed in the instrument index instead of the equipment export.",
+      "hypothesis": "Many rows of a first review list are the same question asked more than once, and joining them shortens the list without dropping a question",
+      "evidence": "One public record set not registered in this corpus: one P&ID sheet read from its text layer, that plant's own printed tag list (59 rows) and two documents. First build: 233 review rows. With fewer_rows and the list's instruments filed in the instrument index: 90 rows on the same inputs.",
+      "runs": "1 project, before and after; same author built and ran it",
+      "verdict": "kept",
+      "why": "233 to 90 is a row count on one project, with two changes made together (the joins and where the instruments were filed), so the share due to each is not separated. It does not show that the 90 rows are the right ones or that they take less time: no reviewer has been timed.",
+      "source": [
+        "scripts/workbench.py",
+        "docs/WORKBENCH.md#2-review",
+        "docs/JOURNAL.md#247-put-the-one-map-path-behind-one-local-page-and-ask-each-review-question-once"
+      ]
+    },
+    {
+      "id": "A424",
+      "function": "intake_and_reuse",
+      "date": "2026-12-04",
+      "change": "scripts/flow_balance.py: a consistency check on a stream table a person has copied from the documents (stream,from,to,flow,units). Total in against total out at each node and for the whole system, within a tolerance (default 2 %); rows that cannot be checked are reported with the reason. scripts/xlsx_write.py: a plain .xlsx writer on the standard library (bold frozen header, text stays text, same input same bytes), used by the workbench export.",
+      "hypothesis": "Adding up numbers already written, with no unit conversion and no repair, is enough to point a person at a table that does not agree with itself",
+      "evidence": "scripts/test_flow_balance.py: 10 tests on small authored tables (balanced, imbalance, tolerance edge, mixed units not converted, unusable rows listed, a recycle loop, CLI). scripts/test_xlsx_write.py: 8 tests, including a read back through extract_text.py. Neither has been run on a plant's documents.",
+      "runs": "Development tests only",
+      "verdict": "kept",
+      "why": "Both are small and say what they are not: the balance check is not an engineering calculation (no flow computed, no unit converted, no density assumed), and an imbalance may be a real accumulation or reaction. The workbook has not been opened in every spreadsheet program.",
+      "source": [
+        "scripts/flow_balance.py",
+        "scripts/xlsx_write.py",
+        "docs/WORKBENCH.md#a-consistency-check-on-a-stream-table"
+      ]
     }
   ],
   "not_tried": [
@@ -8392,6 +8458,46 @@
       "why_not_yet": "A419 measured the route without a human step; the one-line answer arm, its held-out flowsheet and a second model family need their own pre-registration, and only one model family runs here before 2026-11-16.",
       "source": [
         "benchmarks/flowsheet-topology/README.md"
+      ]
+    },
+    {
+      "id": "N126",
+      "function": "intake_and_reuse",
+      "status": "not-done",
+      "idea": "Open the held-out pages 53-60 of the Haile water-treatment permit set once, under the frozen text_layer_sheet.py rules, against a tag key read from the pages by someone who has not seen the reader's output.",
+      "why_not_yet": "A422 looked at development pages 48-52 only, and compared them with the page text by eye without a key. The held-out pages stay unopened until a key and a frozen method exist.",
+      "source": [
+        "docs/WORKBENCH.md#a-sheet-read-from-a-pdf-text-layer"
+      ]
+    },
+    {
+      "id": "N127",
+      "function": "intake_and_reuse",
+      "status": "not-done",
+      "idea": "Tell a valve label printed under a size-and-type line from a tag inside a note, so that text_layer_sheet.py's 'inside running text' rule stops sending drawn valves to possible_mentions.",
+      "why_not_yet": "Seen by eye on one sheet (A422). A rule written from that one sheet would be tuned to it; it needs a failing case kept first and a second drawing set.",
+      "source": [
+        "docs/WORKBENCH.md#a-sheet-read-from-a-pdf-text-layer"
+      ]
+    },
+    {
+      "id": "N128",
+      "function": "review_loop",
+      "status": "not-done",
+      "idea": "Time a reviewer other than the author on a workbench review list, with and without fewer_rows, and check a sample of the joined rows against the records.",
+      "why_not_yet": "The page records how long each item was open, but no person other than the author has used it and no reviewer has been timed (A421, A423).",
+      "source": [
+        "docs/WORKBENCH.md#what-it-does-not-do"
+      ]
+    },
+    {
+      "id": "N129",
+      "function": "intake_and_reuse",
+      "status": "not-done",
+      "idea": "Wire the remaining routes to the workbench: a drawing reader that also traces lines chosen per sheet from the page, a projection from a one-map graph to the process model generate.py takes, an MCP read of twin-graph-2, and a committed browser test of the page.",
+      "why_not_yet": "Only the text-layer route is wired in; generate.py takes a process model and no adapter exists; serve_snapshot.py reads twin-graph-1 only and is hash-pinned; the page was driven by hand.",
+      "source": [
+        "docs/WORKBENCH.md#what-it-does-not-do"
       ]
     }
   ]

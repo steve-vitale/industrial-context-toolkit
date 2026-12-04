@@ -76,6 +76,7 @@ show where your unit stands.
 | Prepare a portable graph or inspect sourced statements | [Graph format](GRAPH_EXPORT.md) · [Statement review](STATEMENT_REVIEW.md) |
 | Retain answers and source-revision dependencies in a local packet | [Context register](CONTEXT_REGISTER.md) |
 | Put lists, drawings and documents for several plants in one graph, with owner-routed conflicts | [One map](ONE_MAP.md) |
+| Build, review and export that map from one local page over one project folder | [Workbench](WORKBENCH.md) |
 | Keep that map current through P&ID revisions, MOCs, work order closeout, walkdowns and audits | [Running the map](RUNNING_THE_MAP.md) |
 | Read the text inside PDF, Word, Excel and PowerPoint documents, with a page, row, cell or slide locator | [Document text](DOCUMENT_TEXT.md) |
 | Carry a selected source through a partial answer, revision and complete readback | [Retained-source tutorial](../examples/opportunity-screen/mapping-descriptions/retained-answer/README.md) |
